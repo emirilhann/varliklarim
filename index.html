@@ -105,11 +105,12 @@ button.row:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
 .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:600}
 .btn.red{background:color-mix(in srgb,var(--neg) 12%,transparent);color:var(--neg);border:1px solid color-mix(in srgb,var(--neg) 30%,transparent)}
 .err{color:var(--neg);font-size:13px;min-height:18px;margin:4px 2px}
-.rf{display:flex;align-items:center;gap:8px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--a1),var(--a2));color:var(--aink);font-weight:700;padding:10px 14px}
+.top>.rf{margin-left:auto}.rf{display:flex;align-items:center;gap:8px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--a1),var(--a2));color:var(--aink);font-weight:700;padding:10px 14px}
 .rf svg{width:18px;height:18px}.rf.spin svg{animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .pstat{font-size:12.5px;color:var(--mut);margin:-8px 2px 14px}
 .pstat.bad{color:var(--neg)}
+.zr{cursor:pointer}.zr input{width:22px;height:22px;accent-color:var(--acc);flex:none;margin-left:4px}
 .steps{margin:0 0 14px;padding-left:20px;display:grid;gap:8px;font-size:14px}
 .qr{background:#fff;border-radius:16px;padding:12px;width:min(280px,80vw);margin:4px auto 16px}.qr svg{display:block;width:100%;height:auto}
 [data-sync].neg{color:var(--neg)}
@@ -171,7 +172,7 @@ nav .add .pl svg{width:26px;height:26px}
 <button data-tab="hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Geçmiş</button>
 <button data-tab="add" class="add"><span class="pl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>Ekle</button>
 <button data-tab="price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>Fiyatlar</button>
-<button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ayarlar</button>
+<button data-tab="zekat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/></svg>Zekat</button>
 </div></nav>
 <div id="toast"></div>
 <script>
@@ -496,6 +497,64 @@ function importXlsx(){
   inp.click();
 }
 
+/* ---------- zekat ---------- */
+const NISAP_GR=80.18;
+const zs=()=>{const z=set().zk=Object.assign({method:'aged',year:354,debt:0,ex:[]},set().zk||{});return z};
+const meBtn=()=>'<button class="me" data-tab="set" title="Ayarlar">'+esc((set().name||'E').trim().slice(0,1).toUpperCase())+'</button>';
+function zakatCalc(){
+  const z=zs(),D=Date.parse(today()+'T12:00'),Y=z.year*864e5,lots={};
+  for(const t of S.tx.slice().sort((a,b)=>a.d.localeCompare(b.d))){
+    const L=lots[t.a]=lots[t.a]||[];
+    if(t.k==='sat'){let q=t.q;while(q>1e-12&&L.length){const l=L[0],r=Math.min(q,l.q);l.q-=r;q-=r;if(l.q<=1e-12)L.shift()}}
+    else L.push({d:t.d,q:t.q});
+  }
+  const rows=[],soon=[];let total=0,elig=0;
+  for(const id in lots){const a=asset(id),p=pv(id),L=lots[id].filter(l=>l.q>1e-12);if(!L.length)continue;
+    const ex=z.ex.includes(id),q=L.reduce((s,l)=>s+l.q,0),aq=L.filter(l=>D-Date.parse(l.d+'T12:00')>=Y).reduce((s,l)=>s+l.q,0);
+    const zq=z.method==='all'?q:aq;
+    rows.push({a,p,q,aq,zq,ex,v:p!=null?zq*p:null});
+    if(!ex&&p!=null){total+=q*p;elig+=zq*p}
+    if(!ex&&z.method==='aged')L.filter(l=>D-Date.parse(l.d+'T12:00')<Y).forEach(l=>soon.push({a,q:l.q,due:new Date(Date.parse(l.d+'T12:00')+Y)}));
+  }
+  const oldest=Object.values(lots).flat().filter(l=>l.q>1e-12).map(l=>l.d).sort()[0];
+  const hawl=oldest?D-Date.parse(oldest+'T12:00')>=Y:false;
+  const g=pv('gram'),nisab=g?NISAP_GR*g:null,net=Math.max(0,elig-(+z.debt||0));
+  const due=nisab!=null&&net>=nisab&&(z.method==='aged'||hawl);
+  rows.sort((x,y)=>(y.v||0)-(x.v||0));soon.sort((x,y)=>x.due-y.due);
+  return {z,rows,soon,total,elig,net,nisab,g,due,hawl,zakat:due?net/40:0};
+}
+function zekat(){
+  const R=zakatCalc(),z=R.z,c=rate(set().cur)?set().cur:'TRY';
+  let h='<div class="top"><div><small>%2,5 (1/40) · '+(z.year===354?'kameri yıl':'güneş yılı')+'</small><h1>Zekat</h1></div>'+meBtn()+'</div>';
+  h+='<section class="hero"><div class="hrow"><div class="l">Vermen gereken zekat</div></div><div class="v num">'+(R.due?bigCur(R.zakat,c):'0<span>₺</span>')+'</div><div class="stats">';
+  h+='<div class="stat"><small>Zekata tabi varlık</small><b class="num">'+inCur(R.net,c)+'</b></div>';
+  h+='<div class="stat"><small>Altın karşılığı</small><b class="num">'+(R.due&&R.g?nf2.format(R.zakat/R.g)+' gr':'—')+'</b></div></div></section>';
+  let note='';
+  if(R.nisab==null)note='Gram altın fiyatı olmadan nisap hesaplanamıyor. Fiyatlar sekmesinden <b>Yenile</b>\'ye bas.';
+  else if(R.net<R.nisab)note='Zekata tabi varlığın nisabın ('+nf2.format(NISAP_GR)+' gr altın ≈ '+price(R.nisab)+') altında, bu yıl zekat düşmüyor.';
+  else if(z.method==='all'&&!R.hawl)note='Varlığın nisabı aşıyor ama üzerinden henüz bir '+(z.year===354?'kameri ':'')+'yıl geçmedi.';
+  else note='Nisap ('+nf2.format(NISAP_GR)+' gr altın ≈ '+price(R.nisab)+') aşıldı. Zekat, borçlar düşüldükten sonraki tutarın kırkta biri.';
+  h+='<div class="banner" style="margin-top:12px"><div>'+note+'</div></div>';
+  h+='<section class="sec"><h2>Hesaplama yöntemi</h2><div class="seg" style="margin-bottom:6px"><label><input type="radio" name="zm" value="aged"'+(z.method!=='all'?' checked':'')+'>1 yılını dolduranlar</label><label><input type="radio" name="zm" value="all"'+(z.method==='all'?' checked':'')+'>Tüm varlık</label></div>';
+  h+='<p class="pstat" style="margin:0 2px 14px">'+(z.method==='all'?'Hanefî / Diyanet görüşü: nisap bir yıl elde kaldıysa, yıl içinde eklenenler dahil yıl sonundaki tüm varlığın zekatı verilir.':'Her alım, alındığı tarihten itibaren bir yılı doldurunca hesaba katılır. Son bir yıl içinde alınanlar dahil edilmez.')+'</p>';
+  h+='<div class="seg" style="margin-bottom:6px"><label><input type="radio" name="zy" value="354"'+(z.year===354?' checked':'')+'>Kameri yıl (354 gün)</label><label><input type="radio" name="zy" value="365"'+(z.year!==354?' checked':'')+'>Güneş yılı (365 gün)</label></div>';
+  h+='<label class="fld" style="margin-top:12px"><span>Düşülecek borçlar (bu yıl ödenecek)</span><div><input id="zd" inputmode="decimal" value="'+inp(+z.debt||null)+'" placeholder="0"><em>₺</em></div></label></section>';
+  h+='<section class="sec"><h2>Varlık bazında <small>işaretliler dahil</small></h2><div class="card" style="padding:0 14px">'+
+    (R.rows.length?R.rows.map(r=>'<label class="row zr">'+icon(r.a)+'<div class="t"><b>'+esc(r.a.name)+'</b><small class="num">'+(z.method==='all'?nq.format(r.q)+' '+esc(r.a.unit)+' dahil':nq.format(r.aq)+' / '+nq.format(r.q)+' '+esc(r.a.unit)+' 1 yılını doldurdu')+'</small></div><div class="r">'+
+      (r.ex?'<small>dahil değil</small>':r.v!=null?'<b class="num">'+price(r.v/40)+'</b><small class="num">'+nq.format(Math.round(r.zq/40*10000)/10000)+' '+esc(r.a.unit)+'</small>':'<span class="miss">fiyat yok</span>')+
+      '</div><input type="checkbox" class="zx" data-id="'+esc(r.a.id)+'"'+(r.ex?'':' checked')+'></label>').join(''):'<p class="empty">Henüz varlık yok.</p>')+'</div></section>';
+  if(z.method==='aged'&&R.soon.length){
+    h+='<section class="sec"><h2>Yılını dolduracaklar <small>'+R.soon.length+' alım</small></h2><div class="card" style="padding:0 14px">'+R.soon.slice(0,12).map(s=>'<div class="row">'+icon(s.a)+'<div class="t"><b class="num">'+nq.format(s.q)+' '+esc(s.a.unit)+' '+esc(s.a.name)+'</b><small>'+s.due.toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'})+' tarihinde hesaba girer</small></div></div>').join('')+'</div></section>';
+  }
+  h+='<p class="pstat" style="margin:18px 2px 0">Hesaplamada güncel alış fiyatları kullanılır. Bu bir hesaplama aracıdır; emin olmadığın durumlarda bir din görevlisine ya da Diyanet\'e danışabilirsin.</p>';
+  return h;
+}
+function bindZekat(){
+  document.querySelectorAll('input[name=zm],input[name=zy]').forEach(i=>i.onchange=()=>{const z=zs();if(i.name==='zm')z.method=i.value;else z.year=+i.value;touch();persist();go('zekat',true)});
+  const d=$('#zd');d.onchange=()=>{const n=num(d.value);zs().debt=n>0?n:0;touch();persist();go('zekat',true)};
+  document.querySelectorAll('.zx').forEach(x=>x.onchange=()=>{const z=zs(),id=x.dataset.id;z.ex=z.ex.filter(e=>e!==id);if(!x.checked)z.ex.push(id);touch();persist();go('zekat',true)});
+}
+
 /* ---------- hesaplar ---------- */
 const CRYPTO={btc:1,eth:1};
 const usdOf=id=>{const p=S.prices[id];if(p&&p.usd>0)return p.usd;const u=pv('usd'),t=pv(id);return u&&t?t/u:null};
@@ -645,7 +704,7 @@ function bindDetail(){
 
 function hist(){
   const C=calc();
-  let h='<div class="top"><div><small>'+S.tx.length+' işlem</small><h1>Geçmiş</h1></div></div>';
+  let h='<div class="top"><div><small>'+S.tx.length+' işlem</small><h1>Geçmiş</h1></div>'+meBtn()+'</div>';
   h+='<div class="chips"><button data-hf="all" class="'+(hf==='all'?'on':'')+'">Tümü</button>'+(C.unk?'<button data-hf="miss" class="'+(hf==='miss'?'on':'')+'">Fiyatı eksik · '+C.unk+'</button>':'')+C.rows.map(r=>'<button data-hf="'+esc(r.a.id)+'" class="'+(hf===r.a.id?'on':'')+'">'+esc(r.a.name)+'</button>').join('')+'</div>';
   const list=S.tx.filter(t=>hf==='all'||(hf==='miss'?t.u==null:t.a===hf)).sort((a,b)=>b.d.localeCompare(a.d));
   if(!list.length)return h+'<div class="empty">Bu filtrede işlem yok.</div>';
@@ -686,13 +745,13 @@ function bindForm(root,orig,done){
     persist();done(rec);
   };
 }
-function add(){return '<div class="top"><div><small>Alım ya da satış gir</small><h1>Yeni işlem</h1></div></div>'+form(draft||{k:'al',a:'gram',d:today(),q:null,u:null,n:''},false)}
+function add(){return '<div class="top"><div><small>Alım ya da satış gir</small><h1>Yeni işlem</h1></div>'+meBtn()+'</div>'+form(draft||{k:'al',a:'gram',d:today(),q:null,u:null,n:''},false)}
 
 function prices(){
   const C=calc(),held=new Set(C.rows.map(r=>r.a.id));
   const ord=S.assets.slice().sort((a,b)=>held.has(b.id)-held.has(a.id));
   const srcs=[...new Set(Object.values(S.prices).filter(p=>p.t===S.pricesAt).map(p=>p.src).filter(Boolean))].map(s=>SRC[s]||s);
-  let h='<div class="top"><div><small>'+(set().val==='satis'?'Satış':'Alış')+' fiyatları · düne göre değişim</small><h1>Fiyatlar</h1></div><button class="rf'+(busy?' spin':'')+'" data-x="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>'+(busy?'Yükleniyor':'Yenile')+'</button></div>';
+  let h='<div class="top"><div><small>'+(set().val==='satis'?'Satış':'Alış')+' fiyatları · düne göre değişim</small><h1>Fiyatlar</h1></div><button class="rf'+(busy?' spin':'')+'" data-x="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>'+(busy?'Yükleniyor':'Yenile')+'</button>'+meBtn()+'</div>';
   h+='<p class="pstat'+(pErr?' bad':'')+'">'+esc(pErr||(S.pricesAt?'Son güncelleme '+new Date(S.pricesAt).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'Henüz internetten fiyat alınmadı.'))+'</p>';
   const st=S.srcStat;
   h+='<div class="card srcs"><div class="sh2"><b>Veri kaynakları</b><small>'+(st?'Son deneme '+hm(st.at):'Henüz denenmedi')+'</small></div>'+
@@ -796,10 +855,10 @@ function bindSettings(){
 /* ---------- yönlendirme ---------- */
 function go(t,keep){
   if(!S)return;
-  tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(t==='chart'?'home':t)));
+  tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(t==='chart'?'home':t)&&b.closest('nav')));
   const v=$('#view'),y=window.scrollY;
   if(!keep){v.style.animation='none';v.offsetHeight;v.style.animation=''}
-  v.innerHTML={home,hist,add,price:prices,set:settings,chart:detail,setup}[t]();document.querySelector('nav').style.display=t==='setup'?'none':'';
+  v.innerHTML={home,hist,add,price:prices,set:settings,chart:detail,setup,zekat}[t]();document.querySelector('nav').style.display=t==='setup'?'none':'';
   if(keep)window.scrollTo(0,y);else window.scrollTo(0,0);
   if(t==='home')chart();
   if(t==='chart')bindDetail();
@@ -807,6 +866,7 @@ function go(t,keep){
   if(t==='price'){$('#ns').onclick=()=>{const n=$('#na').value.trim();if(!n){$('#na').focus();return}
     S.assets.push({id:'c'+Date.now().toString(36),name:n,unit:$('#nu').value.trim()||'adet'});persist();toast(n+' eklendi');go('price',true)}}
   if(t==='set')bindSettings();
+  if(t==='zekat')bindZekat();
 }
 function sheet(html,bind){
   const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="sh"><div class="grab"></div>'+html+'</div>';
