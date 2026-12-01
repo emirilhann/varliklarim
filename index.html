@@ -218,7 +218,7 @@ const set=()=>S.settings;
 const ASSETS0=[['gram','Gram altın','gr'],['ceyrek','Çeyrek altın','adet'],['yarim','Yarım altın','adet'],['tam','Tam altın','adet'],['cumhuriyet','Cumhuriyet altını','adet'],['gumus','Gümüş','gr'],['usd','Dolar','$'],['eur','Euro','€'],['gbp','Sterlin','£'],['btc','Bitcoin','BTC'],['eth','Ethereum','ETH']].map(([id,name,unit])=>({id,name,unit}));
 const blank=()=>({v:3,assets:ASSETS0.map(a=>({...a})),prices:{},hist:{},tx:[],del:{},settings:{}});
 function migrate(){
-  S.settings=Object.assign({name:'Emir',theme:'gece',acc:'altin',cur:'TRY',val:'alis',m:0},S.settings||{});
+  S.settings=Object.assign({name:PLAT==='exe'?'Emir':'',theme:'gece',acc:'altin',cur:'TRY',val:'alis',m:0},S.settings||{});
   S.hist=S.hist||{};S.del=S.del||{};S.prices=S.prices||{};S.assets=S.assets||ASSETS0.map(a=>({...a}));S.tx=S.tx||[];
   if(!S.v||S.v<2){
     const seedCost={gram:5000,ceyrek:8260,yarim:16520};
@@ -500,7 +500,8 @@ function importXlsx(){
 /* ---------- zekat ---------- */
 const NISAP_GR=80.18;
 const zs=()=>{const z=set().zk=Object.assign({method:'aged',year:354,debt:0,ex:[]},set().zk||{});return z};
-const meBtn=()=>'<button class="me" data-tab="set" title="Ayarlar">'+esc((set().name||'E').trim().slice(0,1).toUpperCase())+'</button>';
+const meIn=()=>{const n=(set().name||'').trim();return n?esc(n.slice(0,1).toLocaleUpperCase('tr')):'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'};
+const meBtn=()=>'<button class="me" data-tab="set" title="Ayarlar">'+meIn()+'</button>';
 function zakatCalc(){
   const z=zs(),D=Date.parse(today()+'T12:00'),Y=z.year*864e5,lots={};
   for(const t of S.tx.slice().sort((a,b)=>a.d.localeCompare(b.d))){
@@ -593,7 +594,7 @@ function bigCur(v,c){const r=rate(c);if(!r)return '—';const x=v/r;
 function home(){
   const C=calc(),c=rate(set().cur)?set().cur:'TRY',pct=C.ana?C.kz/C.ana*100:0;
   const d=new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});
-  let h='<div class="top"><div><small>'+esc(d)+'</small><h1>Merhaba, '+esc(set().name||'Emir')+'</h1></div><button class="me" data-tab="set" title="Ayarlar">'+esc((set().name||'E').trim().slice(0,1).toUpperCase())+'</button></div>';
+  let h='<div class="top"><div><small>'+esc(d)+'</small><h1>Merhaba'+(set().name?', '+esc(set().name):'')+'</h1></div>'+meBtn()+'</div>';
   h+='<section class="hero"><div class="hrow"><div class="l">Toplam varlık</div><div class="cur">'+Object.keys(CUR).map(k=>'<button data-cur="'+k+'" class="'+(k===c?'on':'')+'"'+(rate(k)?'':' disabled')+' title="'+({TRY:'Türk lirası',USD:'Dolar',EUR:'Euro',BTC:'Bitcoin',GAU:'Gram altın'})[k]+'">'+CUR[k].l+'</button>').join('')+'</div></div>';
   h+='<div class="v num">'+bigCur(C.total,c)+'</div><div class="stats">';
   h+='<div class="stat"><small>Ana para</small><b class="num">'+(C.ana?inCur(C.ana,c):'—')+'</b></div>';
@@ -601,7 +602,7 @@ function home(){
   h+='<div class="upd"><span>'+(busy?'Fiyatlar güncelleniyor…':S.pricesAt?'Fiyatlar '+hm(S.pricesAt)+(S.srcStat?' · '+S.srcStat.list.filter(x=>x.ok&&x.n).map(x=>esc(x.name.split(' ')[0])+' ✓').join(' '):''):'Fiyatlar elle girildi')+(CFG?' · <span data-sync>'+syncText()+'</span>':'')+'</span><button data-x="refresh">Yenile</button></div>';
   if(C.unk)h+='<div class="banner"><div>'+C.unk+' alımın fiyatı girilmemiş; ana paraya dahil değil.</div><button data-go="miss">Tamamla</button></div>';
   if(C.missing.length)h+='<div class="banner"><div>'+esc(C.missing.join(', '))+' için güncel fiyat yok; toplama eklenmedi.</div><button data-tab="price">Fiyat gir</button></div>';
-  if(!C.rows.length)return h+'<div class="empty">Henüz yatırım yok.<br>Alttaki <b>+</b> ile ilk alımını ekle.'+(PLAT==='web'&&!CFG?'<br>Bilgisayarla eşitlemek için <b>Ayarlar → Telefon ve bilgisayar</b>.':'')+'</div>';
+  if(!C.rows.length)return h+'<div class="empty">Henüz yatırım yok.<br>Alttaki <b>+</b> ile ilk alımını ekle.'+(PLAT==='web'?'<br>Excel\'deki verilerini yüklemek için <b>Ayarlar → Excel\'den içe aktar</b>.':'')+'</div>';
   h+='<section class="sec"><h2>Dağılım <small>'+C.rows.length+' araç</small></h2><div class="card"><div class="dist"><div class="donut">'+donut(C.rows)+'<b class="num"><span>%'+nf0.format(C.rows[0].share*100)+'<small>'+esc(C.rows[0].a.name)+'</small></span></b></div><div class="leg">'+C.rows.map(r=>'<div><span><i style="background:'+colorOf(r.a)+'"></i>'+esc(r.a.name)+'</span><b class="num">%'+nf2.format(r.share*100)+'</b></div>').join('')+'</div></div></div></section>';
   h+='<section class="sec"><h2>Varlıklarım <small>ortalama maliyetle</small></h2>'+C.rows.map(r=>{
     const kz=r.kz;return '<div class="card hold"><div class="hh">'+icon(r.a)+'<div class="t"><b>'+esc(r.a.name)+'</b><small class="num">'+nq.format(r.q)+' '+esc(r.a.unit)+' · %'+nf2.format(r.share*100)+'</small></div><div class="r"><b class="num">'+(r.v!=null?price(r.v):'—')+'</b>'+(kz!=null?'<small class="num '+(kz>=0?'pos':'neg')+'">'+(kz>=0?'+':'−')+price(Math.abs(kz))+' · %'+nf2.format(Math.abs(r.kzp))+'</small>':'')+'</div></div>'+
@@ -840,13 +841,17 @@ function showQR(){
 }
 function setup(){
   const m=location.hash.match(/kur=([\w-]+)/);
-  return '<div class="top"><div><small>Hoş geldin</small><h1>Varlıklarım</h1></div><div class="me">'+esc(((S&&set().name)||'E').slice(0,1))+'</div></div>'+
-  '<div class="card"><p style="margin:0 0 10px">Bu telefonu bilgisayarındaki Varlıklarım ile eşitlemek için:</p><ol class="steps"><li>Bilgisayarda <b>Ayarlar → Eşitleme → Telefonu bağla</b>\'yı aç.</li><li>QR kodu iPhone kamerasıyla okut <i>ya da</i> altındaki kodu kopyalayıp buraya yapıştır.</li></ol>'+
-  '<label class="fld"><span>Bağlantı kodu</span><div><input id="gk" value="'+esc(m?m[1]:'')+'" placeholder="Kodu buraya yapıştır" style="font-size:14px;font-weight:500"></div></label><p class="err" id="ge"></p><button class="btn" data-x="link">Bağlan</button><button class="btn ghost" data-x="skip">Şimdilik bağlanmadan kullan</button></div>';
+  return '<div class="top"><div><small>Hoş geldin</small><h1>Varlıklarım</h1></div></div>'+
+  '<div class="card"><p style="margin:0 0 14px">Altın, döviz ve kripto yatırımlarını tek yerden takip et. Verilerin yalnızca bu telefonda saklanır.</p>'+
+  '<label class="fld"><span>Adın (isteğe bağlı)</span><div><input id="wn" maxlength="24" placeholder="Adını yaz" style="font-size:16px" autocomplete="off"></div></label>'+
+  '<button class="btn" data-x="skip">Başla</button></div>'+
+  '<details class="card" style="margin-top:12px"'+(m?' open':'')+'><summary style="cursor:pointer;font-weight:600">Bilgisayardaki Varlıklarım ile eşitle</summary>'+
+  '<p class="pstat" style="margin:10px 0 12px">Bilgisayarda <b>Ayarlar → Telefonu bağla</b>\'yı aç; QR kodu okut ya da altındaki kodu buraya yapıştır.</p>'+
+  '<label class="fld"><span>Bağlantı kodu</span><div><input id="gk" value="'+esc(m?m[1]:'')+'" placeholder="Kodu buraya yapıştır" style="font-size:14px;font-weight:500"></div></label><p class="err" id="ge"></p><button class="btn ghost" data-x="link">Bağlan</button></details>';
 }
 
 function bindSettings(){
-  const n=$('#sn');n.onchange=()=>{set().name=n.value.trim()||'Emir';touch();persist();toast('Kaydedildi')};
+  const n=$('#sn');n.onchange=()=>{set().name=n.value.trim()||(PLAT==='exe'?'Emir':'');touch();persist();toast('Kaydedildi')};
   document.querySelectorAll('input[name=th],input[name=ac],input[name=vl]').forEach(i=>i.onchange=()=>{
     if(i.name==='th')set().theme=i.value;if(i.name==='ac')set().acc=i.value;if(i.name==='vl')set().val=i.value;touch();theme();persist()});
   bindSync();
@@ -901,7 +906,7 @@ document.addEventListener('click',e=>{
   else if(b.dataset.x==='unlink'){if(b.dataset.c){CFG=null;saveCfg(null);sync={at:0,err:''};toast('Eşitleme kapatıldı');go('set',true)}else{b.dataset.c=1;b.querySelector('b').textContent='Emin misin? Kapatmak için tekrar bas'}}
   else if(b.dataset.x==='xexp')exportXlsx();
   else if(b.dataset.x==='ximp')importXlsx();
-  else if(b.dataset.x==='skip'){try{localStorage.setItem('varliklarim_tek','1')}catch(e){}start()}
+  else if(b.dataset.x==='skip'){const n=$('#wn');if(n&&n.value.trim()){set().name=n.value.trim();touch();persist()}try{localStorage.setItem('varliklarim_tek','1')}catch(e){}start()}
   else if(b.dataset.x==='exp')api('export',S).then(r=>r.ok?r.text():'').then(p=>toast(p?'Kaydedildi: '+p:'Excel kaydedilemedi'));
   else if(b.dataset.x==='dir')api('open',{});
 });
