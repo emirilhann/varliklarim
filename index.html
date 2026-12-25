@@ -369,17 +369,17 @@ function webHarem(){
 }
 async function webCrypto(){
   const ctl=new AbortController();setTimeout(()=>ctl.abort(),12000);
-  let r;try{r=await fetch('https://api.binance.com/api/v3/ticker/24hr?symbols=%5B%22PAXGTRY%22,%22USDTTRY%22,%22EURUSDT%22,%22BTCTRY%22,%22ETHTRY%22,%22BTCUSDT%22,%22ETHUSDT%22%5D',{signal:ctl.signal,cache:'no-store'})}catch(e){throw new Error('bağlanılamadı')}
+  let r;try{r=await fetch('https://api.binance.com/api/v3/ticker/24hr?symbols=%5B%22BTCTRY%22,%22ETHTRY%22,%22BTCUSDT%22,%22ETHUSDT%22%5D',{signal:ctl.signal,cache:'no-store'})}catch(e){throw new Error('bağlanılamadı')}
   if(!r.ok)throw new Error('HTTP '+r.status);
-  const T={};for(const x of await r.json()){const l=+x.lastPrice;if(!(l>0))continue;T[x.symbol]=[l,+x.bidPrice>0?+x.bidPrice:l,+x.askPrice>0?+x.askPrice:l,+x.priceChangePercent]}
-  const OZ=31.1034768,out={};
-  if(T.PAXGTRY)out.gram={p:T.PAXGTRY[1]/OZ,s:T.PAXGTRY[2]/OZ,chg:T.PAXGTRY[3],src:'binance'};
-  if(T.USDTTRY){const d=T.USDTTRY;out.usd={p:d[1],s:d[2],chg:d[3],src:'binance'};if(T.EURUSDT){const e=T.EURUSDT;out.eur={p:e[1]*d[1],s:e[2]*d[2],chg:e[3]+d[3],src:'binance'}}}
-  for(const c of ['BTC','ETH']){const tr=T[c+'TRY'];if(!tr)continue;const it={p:tr[1],s:tr[2],chg:tr[3],src:'binance'};const us=T[c+'USDT'];if(us){it.usd=us[0];it.chg=us[3]}out[c.toLowerCase()]=it}
+  const out={};
+  for(const t of await r.json()){const last=+t.lastPrice,chg=+t.priceChangePercent;if(!(last>0))continue;
+    const id=t.symbol.startsWith('BTC')?'btc':'eth',it=out[id]=out[id]||{p:0,src:'binance'};
+    if(t.symbol.endsWith('TRY')){it.p=+t.bidPrice>0?+t.bidPrice:last;if(+t.askPrice>0)it.s=+t.askPrice;if(it.chg==null)it.chg=chg}
+    else{it.usd=last;it.chg=chg}}
   if(!Object.keys(out).length)throw new Error('fiyat bulunamadı');return out;
 }
 async function webPrices(){
-  const srcs=[['binance','Binance',webCrypto]];
+  const srcs=[['harem','Harem Altın',webHarem],['crypto','Binance',webCrypto]];
   const rs=await Promise.allSettled(srcs.map(s=>s[2]()));
   const items={},sources=[];
   rs.forEach((r,i)=>{const st={key:srcs[i][0],name:srcs[i][1],ok:r.status==='fulfilled',n:0};
@@ -388,33 +388,17 @@ async function webPrices(){
   return {items,sources};
 }
 const fetchPrices=()=>PLAT==='exe'?api('prices').then(r=>r.json()):webPrices();
-/* çeyrek, yarım, tam, ata: Binance'te yok; gram altından, Harem'in son bilinen
-   alış/satış oranlarıyla hesaplanır (tahmini) */
-const SARRAF=['ceyrek','yarim','tam','cumhuriyet'];
-const RATIO0={ceyrek:[1.6383,1.0204],yarim:[3.2764,1.0234],tam:[6.5326,1.0158],cumhuriyet:[6.7035,1.0125]}; // [gram alışına oran, satış/alış]
-function ratios(){
-  if(S.ratios&&S.ratios.v===2)return S.ratios.r;
-  const g=S.prices.gram,r={};
-  for(const id of SARRAF){const p=S.prices[id];
-    r[id]=g&&p&&g.src==='harem'&&p.src==='harem'&&g.p>0&&p.p>0?[p.p/g.p,p.s>0?p.s/p.p:RATIO0[id][1]]:RATIO0[id]}
-  S.ratios={v:2,r};return r;
-}
-function deriveSarraf(items){
-  const g=items.gram;if(!g)return;const r=ratios();
-  for(const id of SARRAF)if(!items[id]){const a=g.p*r[id][0];items[id]={p:a,s:a*r[id][1],chg:g.chg,src:'binance',est:1}}
-}
 function refresh(silent){
   if(busy)return;busy=true;pErr='';if(tab==='price')go('price',true);
   fetchPrices().then(R=>{
     if(R.sources)S.srcStat={at:Date.now(),list:R.sources};
-    if(R.items)deriveSarraf(R.items);
     const items=R.items||{},ids=Object.keys(items),d=today(),now=Date.now();
     ids.forEach(id=>{const it=items[id];if(!(it.p>0))return;
       const h=S.hist[id]=S.hist[id]||{};
       let chg=it.chg;
       if(chg==null){const prev=Object.keys(h).filter(k=>k<d).sort().pop();if(prev&&h[prev]>0)chg=(it.p-h[prev])/h[prev]*100}
       h[d]=it.p;Object.keys(h).sort().slice(0,-14).forEach(k=>delete h[k]);
-      S.prices[id]={p:it.p,s:it.s??null,usd:it.usd??null,d,t:now,chg:chg??null,src:it.src,est:it.est?1:0}});
+      S.prices[id]={p:it.p,s:it.s??null,usd:it.usd??null,d,t:now,chg:chg??null,src:it.src}});
     if(ids.length)S.pricesAt=now;persist();
     pErr=ids.length?'':'Fiyatlar alınamadı. İnternet bağlantını kontrol et.';
     if(!silent)toast(ids.length?'Fiyatlar güncellendi':pErr);
@@ -772,12 +756,12 @@ function prices(){
   h+='<p class="pstat'+(pErr?' bad':'')+'">'+esc(pErr||(S.pricesAt?'Son güncelleme '+new Date(S.pricesAt).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'Henüz internetten fiyat alınmadı.'))+'</p>';
   const st=S.srcStat;
   h+='<div class="card srcs"><div class="sh2"><b>Veri kaynakları</b><small>'+(st?'Son deneme '+hm(st.at):'Henüz denenmedi')+'</small></div>'+
-    (st?st.list:[{key:'binance',name:'Binance'}]).map(x=>
-    '<div class="src"><span class="ok '+(x.ok?'y':x.err?'n':'')+'">'+(x.ok?'✓':x.err?'✕':'·')+'</span><div><b>'+esc(x.name)+'</b><small>'+(x.ok?(x.n+' fiyat buradan güncellendi'+(x.key==='binance'?' · çeyrek, yarım, tam, ata gram altından hesaplanır':'')):x.err?esc(x.err):'—')+'</small></div></div>').join('')+'</div>';
+    (st?st.list:[{key:'harem',name:'Harem Altın'},{key:'crypto',name:'Binance'}]).map(x=>
+    '<div class="src"><span class="ok '+(x.ok?'y':x.err?'n':'')+'">'+(x.ok?'✓':x.err?'✕':'·')+'</span><div><b>'+esc(x.name)+'</b><small>'+(x.ok?(x.n+' fiyat buradan güncellendi'):x.err?esc(x.err):'—')+'</small></div></div>').join('')+'</div>';
   h+='<div class="card" style="padding:0 16px">'+ord.map(a=>{const p=S.prices[a.id],v=pv(a.id);
     const isC=CRYPTO[a.id],usd=isC?usdOf(a.id):null;
-    const sub=isC&&usd!=null?'1 '+esc(a.unit)+(v!=null?' · ≈ '+price(v):''):'1 '+esc(a.unit)+(p&&p.s>0&&p.p>0&&set().val==='alis'?' · satış '+price(p.s):'')+(p&&p.t&&S.pricesAt&&p.t<S.pricesAt-60000&&p.d?' · '+fd(p.d)+' fiyatı':'');
-    const tag=p&&p.p!=null?'<span class="stag">'+(p.src?esc(SRC[p.src]||p.src).split(' ')[0]+(p.est?' · tahmini':''):'elle')+'</span>':'';
+    const sub=isC&&usd!=null?'1 '+esc(a.unit)+(v!=null?' · ≈ '+price(v):''):'1 '+esc(a.unit)+(p&&p.s>0&&p.p>0&&set().val==='alis'?' · satış '+price(p.s):'');
+    const tag=p&&p.p!=null?'<span class="stag">'+(p.src?esc(SRC[p.src]||p.src).split(' ')[0]:'elle')+'</span>':'';
     return '<button class="row" data-pe="'+esc(a.id)+'">'+icon(a)+'<div class="t"><b>'+esc(a.name)+tag+'</b><small>'+sub+'</small></div><div class="r">'+(isC&&usd!=null?'<b class="num">$'+(usd>=1000?nf0:nf2).format(usd)+'</b>'+chgTag(p&&p.chg):v!=null?'<b class="num">'+price(v)+'</b>'+chgTag(p.chg):'<span class="miss">Fiyat yok</span>')+'</div></button>'}).join('')+'</div>';
   h+='<p class="pstat" style="margin:10px 2px 0">Bir satıra dokunarak fiyatı elle değiştirebilirsin.</p>';
   h+='<section class="sec"><h2>Yeni yatırım aracı</h2><div class="two"><label class="fld"><span>Adı</span><div><input id="na" placeholder="ör. Hisse" style="font-size:15px"></div></label><label class="fld"><span>Birimi</span><div><input id="nu" placeholder="adet" style="font-size:15px"></div></label></div><button class="btn ghost" id="ns">Araç ekle</button></section>';
@@ -828,9 +812,7 @@ function syncSection(){
 function syncSetup(){
   const body=PLAT==='web'?
     '<p class="pstat" style="margin:0 0 12px">Bilgisayardaki Varlıklarım\'da <b>Ayarlar → Telefonu bağla</b>\'yı aç ve QR kodu okut ya da altındaki kodu buraya yapıştır.</p><label class="fld"><span>Bağlantı kodu</span><div><input id="gk" placeholder="Kodu yapıştır" style="font-size:14px;font-weight:500"></div></label>':
-    '<p class="pstat" style="margin:0 0 10px">Telefonun zaten bağlıysa: telefonda <b>Ayarlar → Başka cihaz bağla → Kodu kopyala</b> de, kodu buraya yapıştır.</p>'+
-    '<label class="fld"><span>Bağlantı kodu</span><div><input id="gk" placeholder="Telefondaki kodu yapıştır" style="font-size:14px;font-weight:500" autocomplete="off"></div></label>'+
-    '<p class="pstat" style="margin:14px 0 10px">Ya da GitHub bilgilerini gir:</p>'+
+    '<p class="pstat" style="margin:0 0 12px">Verilerin, sadece senin erişebildiğin ücretsiz bir GitHub deposunda saklanır. Telefon ve bilgisayar oraya bakarak birbiriyle eşitlenir. Bunu yalnızca bir kere kuracaksın.</p>'+
     '<label class="fld"><span>GitHub kullanıcı adı</span><div><input id="go" placeholder="ör. emir" style="font-size:15px" autocomplete="off"></div></label>'+
     '<label class="fld"><span>Gizli depo adı</span><div><input id="gr" value="varliklarim-veri" style="font-size:15px" autocomplete="off"></div></label>'+
     '<label class="fld"><span>Erişim anahtarı</span><div><input id="gt" type="password" placeholder="github_pat_…" style="font-size:15px" autocomplete="off"></div></label>';
@@ -841,8 +823,7 @@ function bindSync(){
 }
 async function linkDevice(){
   const e=$('#ge'),b=document.querySelector('[data-x=link]');let c;
-  const kod=(($('#gk')||{}).value||'').trim();
-  if(PLAT==='web'||kod){c=decodeCode(kod);if(!c){e.textContent=PLAT==='exe'?'Bağlantı kodu geçersiz. Telefonda Ayarlar → Başka cihaz bağla → Kodu kopyala ile tekrar kopyala.':'Bağlantı kodu geçersiz. Bilgisayarda Ayarlar → Telefonu bağla ekranından kopyala.';return}}
+  if(PLAT==='web'){c=decodeCode(($('#gk')||{}).value||'');if(!c){e.textContent='Bağlantı kodu geçersiz. Bilgisayardaki Ayarlar → Eşitleme → Telefonu bağla ekranından kopyala.';return}}
   else{c={o:$('#go').value.trim(),r:$('#gr').value.trim()||'varliklarim-veri',t:$('#gt').value.trim()};
     if(!c.o||!c.t){e.textContent='Kullanıcı adı ve erişim anahtarı gerekli.';return}}
   e.textContent='';b.disabled=true;b.textContent='Bağlanılıyor…';
